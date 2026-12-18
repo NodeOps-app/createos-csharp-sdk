@@ -532,6 +532,7 @@ var requestOptions = new RequestOptions
 
 Runnable examples live under [`examples/`](examples/):
 
+- [Clone a private Git repository](examples/PrivateGitRepository/README.md)
 - [Hello world](examples/HelloWorld/README.md)
 - [HTTP execution server](examples/ExecutionServer/README.md)
 - [Command streaming](examples/CommandStreaming/README.md)
