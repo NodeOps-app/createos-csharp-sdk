@@ -117,7 +117,7 @@ public sealed class SandboxInstance
         if (cwd is null) return request;
         if (!cwd.StartsWith('/') || cwd.Contains('\0')) throw new ArgumentException("cwd must be an absolute path without NUL characters", nameof(cwd));
         if (string.IsNullOrEmpty(request.Command) || request.Command.StartsWith('-')) throw new ArgumentException("Invalid command executable", nameof(request));
-        return request with { Command = "sh", Arguments = new[] { "-c", "cd -- \"$1\" && shift && exec \"$@\"", "createos-cwd", cwd, request.Command }.Concat(request.Arguments ?? []).ToArray() };
+        return request with { Command = "sh", Arguments = new[] { "-c", "cd -P -- \"$1\" && shift && exec \"$@\"", "createos-cwd", cwd, request.Command }.Concat(request.Arguments ?? []).ToArray() };
     }
 
     public async Task<RunCommandResponse> RunCommandAsync(RunCommandRequest request, ExecOptions? options = null, CancellationToken token = default)

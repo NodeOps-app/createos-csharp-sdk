@@ -102,6 +102,45 @@ public sealed class GitSourceTests
         foreach (var cwd in new[] { "", "relative", "/bad\0path" }) await Assert.ThrowsAsync<ArgumentException>(() => sandbox.RunCommandAsync(request, new ExecOptions { Cwd = cwd }));
     }
 
+    [Fact]
+    public async Task ActualHelperUsesPromptPrefixes()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var handler = new SourceHandler("success");
+        await Client(handler).CreateSandboxAsync(new CreateSandboxRequest { Source = Source() });
+        using var body = JsonDocument.Parse(handler.Bodies[1]);
+        var script = body.RootElement.GetProperty("args")[1].GetString()!;
+        var helper = script.Split("<<'ASKPASS'\n", StringSplitOptions.None)[1].Split("\nASKPASS", StringSplitOptions.None)[0];
+        foreach (var (prompt, answer) in new[] { ("Username for 'https://Username.example.test':", "UsernameBot"), ("Password for 'https://UsernameBot@Username.example.test':", "offline-value") })
+        {
+            var start = new System.Diagnostics.ProcessStartInfo("sh") { RedirectStandardOutput = true, UseShellExecute = false };
+            foreach (var arg in new[] { "-c", helper, "askpass-test", prompt }) start.ArgumentList.Add(arg);
+            start.Environment["CREATEOS_GIT_USERNAME"] = "UsernameBot"; start.Environment["CREATEOS_GIT_PASSWORD"] = "offline-value";
+            using var process = System.Diagnostics.Process.Start(start)!; var output = await process.StandardOutput.ReadToEndAsync(); await process.WaitForExitAsync(); Assert.Equal(0, process.ExitCode); Assert.Equal(answer, output.Trim());
+        }
+        Assert.Equal("https://git.example.test/repo.git", GitSourceInitializer.Prepare(new GitSource { Url = "HTTPS://git.example.test/repo.git" }, new Uri("https://api.example.test")).Url);
+    }
+
+    [Fact]
+    public async Task DirectoryUsesPhysicalSymlinkTraversal()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var root = Directory.CreateTempSubdirectory("createos-cwd-").FullName;
+        try
+        {
+            var physical = Path.Combine(root, "physical"); var child = Path.Combine(physical, "child"); var lexical = Path.Combine(root, "lexical"); Directory.CreateDirectory(child); Directory.CreateDirectory(lexical); var link = Path.Combine(lexical, "link"); Directory.CreateSymbolicLink(link, child);
+            using var handler = new SourceHandler("success"); var sandbox = await Client(handler).CreateSandboxAsync(new CreateSandboxRequest());
+            var request = new RunCommandRequest { Command = "pwd", Arguments = ["-P"] };
+            await sandbox.RunCommandAsync(request, new ExecOptions { Cwd = link + "/.." });
+            using var body = JsonDocument.Parse(handler.Bodies.Last()); var start = new System.Diagnostics.ProcessStartInfo(body.RootElement.GetProperty("cmd").GetString()!) { RedirectStandardOutput = true, UseShellExecute = false };
+            foreach (var arg in body.RootElement.GetProperty("args").EnumerateArray()) start.ArgumentList.Add(arg.GetString()!);
+            using var process = System.Diagnostics.Process.Start(start)!; var output = await process.StandardOutput.ReadToEndAsync(); await process.WaitForExitAsync(); Assert.Equal(0, process.ExitCode);
+            // The physical parent contains child, while the lexical parent does not.
+            Assert.True(Directory.Exists(Path.Combine(output.Trim(), "child"))); Assert.Equal("physical", new DirectoryInfo(output.Trim()).Name);
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
     private static SandboxClient Client(HttpClientHandler handler) => new(new SandboxClientOptions { ApiKey = "offline", BaseUri = new Uri("https://api.example.test"), HttpClientHandler = handler, MaxRetries = 0 });
     private sealed class SourceHandler(string failure, CancellationTokenSource? cancellation = null) : HttpClientHandler
     {

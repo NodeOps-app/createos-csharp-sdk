@@ -16,8 +16,8 @@ trap 'exit 143' TERM
 cat > "$helper_dir/askpass" <<'ASKPASS'
 #!/bin/sh
 case "$1" in
-  *Username*) printf '%s\n' "$CREATEOS_GIT_USERNAME" ;;
-  *Password*) printf '%s\n' "$CREATEOS_GIT_PASSWORD" ;;
+  'Username for '*) printf '%s\n' "$CREATEOS_GIT_USERNAME" ;;
+  'Password for '*) printf '%s\n' "$CREATEOS_GIT_PASSWORD" ;;
   *) exit 1 ;;
 esac
 ASKPASS
@@ -36,7 +36,7 @@ unset CREATEOS_GIT_USERNAME CREATEOS_GIT_PASSWORD
         if (baseUri.Scheme != Uri.UriSchemeHttps) throw new ArgumentException("Git sources require an HTTPS CreateOS API URL");
         if (source.Type != "git" || source.Url is null || source.Url.Any(c => char.IsWhiteSpace(c) || char.IsControl(c))) throw new ArgumentException("Invalid Git source type or URL");
         if (!Uri.TryCreate(source.Url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps || string.IsNullOrEmpty(uri.Host) || uri.UserInfo.Length != 0 || source.Url.Split('/')[2].Contains('@') || source.Url.Contains('?') || source.Url.Contains('#')) throw new ArgumentException("Git sources require an HTTPS URL without credentials, query, or fragment");
-        var url = source.Url;
+        var url = "https" + source.Url[uri.Scheme.Length..];
         if (uri.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase))
         {
             var path = source.Url[(source.Url.IndexOf("://", StringComparison.Ordinal) + 3)..].Split('/').Skip(1).ToArray();
