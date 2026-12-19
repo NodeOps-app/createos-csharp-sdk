@@ -23,6 +23,7 @@ the local project reference. No CreateOS API key belongs in the repository.
 
 | Example | What it demonstrates |
 | --- | --- |
+| [PrivateGitRepository](PrivateGitRepository/README.md) | Clone a private GitHub repository with temporary credentials |
 | [HelloWorld](HelloWorld/README.md) | Create a sandbox, run a command, destroy it |
 | [CommandStreaming](CommandStreaming/README.md) | Read command output as it arrives |
 | [FilesAndSnapshots](FilesAndSnapshots/README.md) | Upload/download files and snapshot a sandbox |
