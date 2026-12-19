@@ -19,6 +19,7 @@ public sealed class GitSourceTests
         var client = Client(handler);
         var sandbox = await client.CreateSandboxAsync(new CreateSandboxRequest { Source = Source() });
         Assert.Equal("sb-source", sandbox.Id);
+        Assert.Equal("/workspace/repo", sandbox.Workdir);
         Assert.Equal(2, handler.Bodies.Count);
         Assert.DoesNotContain("source", handler.Bodies[0], StringComparison.OrdinalIgnoreCase);
         Assert.DoesNotContain(Password, handler.Bodies[0], StringComparison.Ordinal);
@@ -70,6 +71,37 @@ public sealed class GitSourceTests
         Assert.Equal("https://github.com/team/.github-private.git", GitSourceInitializer.Prepare(Source(), new Uri("https://api.example.test")).Url);
     }
 
+    [Fact]
+    public async Task DirectoryDefaultsAndOverridesApplyToCommandsStreamsAndProcesses()
+    {
+        using var handler = new SourceHandler("success");
+        var client = Client(handler);
+        var sandbox = await client.CreateSandboxAsync(new CreateSandboxRequest { Source = Source() });
+        var request = new RunCommandRequest { Command = "printf", Arguments = ["%s", "literal ; $(value)"], StandardInput = "input", EnvironmentVariables = new Dictionary<string, string> { ["TEST"] = "value" } };
+        await sandbox.RunCommandAsync(request);
+        using var body = JsonDocument.Parse(handler.Bodies.Last());
+        Assert.Equal("sh", body.RootElement.GetProperty("cmd").GetString());
+        Assert.Equal("/workspace/repo", body.RootElement.GetProperty("args")[3].GetString());
+        Assert.Equal("literal ; $(value)", body.RootElement.GetProperty("args")[6].GetString());
+        Assert.Equal("input", body.RootElement.GetProperty("stdin").GetString());
+        Assert.Equal("value", body.RootElement.GetProperty("env").GetProperty("TEST").GetString());
+        Assert.False(body.RootElement.TryGetProperty("cwd", out _));
+        Assert.Equal("printf", request.Command);
+        await sandbox.RunCommandAsync(request, new ExecOptions { Cwd = "/tmp" });
+        using var overridden = JsonDocument.Parse(handler.Bodies.Last()); Assert.Equal("/tmp", overridden.RootElement.GetProperty("args")[3].GetString());
+        await foreach (var item in sandbox.StreamCommandAsync(request)) { Assert.NotNull(item); }
+        using var streamed = JsonDocument.Parse(handler.Bodies.Last()); Assert.Equal("/workspace/repo", streamed.RootElement.GetProperty("args")[3].GetString());
+        await sandbox.Processes.CreateAsync(new ManagedProcessCreateRequest { Command = "pwd" });
+        using var process = JsonDocument.Parse(handler.Bodies.Last()); Assert.Equal("/workspace/repo", process.RootElement.GetProperty("cwd").GetString());
+        await sandbox.Processes.CreateAsync(new ManagedProcessCreateRequest { Command = "pwd", WorkingDirectory = "/tmp" });
+        using var processOverride = JsonDocument.Parse(handler.Bodies.Last()); Assert.Equal("/tmp", processOverride.RootElement.GetProperty("cwd").GetString());
+        Assert.Equal(sandbox.Workdir, sandbox.WithAccessToken("offline-delegated").Workdir);
+        var plain = await client.CreateSandboxAsync(new CreateSandboxRequest()); Assert.Null(plain.Workdir);
+        await plain.RunCommandAsync(request);
+        using var ordinary = JsonDocument.Parse(handler.Bodies.Last()); Assert.Equal("printf", ordinary.RootElement.GetProperty("cmd").GetString());
+        foreach (var cwd in new[] { "", "relative", "/bad\0path" }) await Assert.ThrowsAsync<ArgumentException>(() => sandbox.RunCommandAsync(request, new ExecOptions { Cwd = cwd }));
+    }
+
     private static SandboxClient Client(HttpClientHandler handler) => new(new SandboxClientOptions { ApiKey = "offline", BaseUri = new Uri("https://api.example.test"), HttpClientHandler = handler, MaxRetries = 0 });
     private sealed class SourceHandler(string failure, CancellationTokenSource? cancellation = null) : HttpClientHandler
     {
@@ -93,6 +125,7 @@ public sealed class GitSourceTests
                 if (failure == "transport") throw new HttpRequestException(Password);
                 data = failure == "success" ? "{\"result\":{\"exit_code\":0}}" : failure == "agent" ? $"{{\"result\":{{\"error\":\"{Password}\"}}}}" : $"{{\"result\":{{\"exit_code\":1,\"stderr\":\"{Password}\"}}}}";
             }
+            if (request.RequestUri!.AbsolutePath.EndsWith("/processes", StringComparison.Ordinal)) data = "{\"process_id\":\"p-1\"}";
             var json = status == HttpStatusCode.OK ? $"{{\"status\":\"success\",\"data\":{data}}}" : $"{{\"status\":\"error\",\"message\":\"{Password}\"}}";
             return new HttpResponseMessage(status) { Content = new StringContent(json, Encoding.UTF8, "application/json"), RequestMessage = request };
         }

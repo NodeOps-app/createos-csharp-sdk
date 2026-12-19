@@ -64,7 +64,11 @@ public sealed class SandboxClient : IDisposable
             ?? throw new JsonException("The create response did not contain sandbox data.");
         if (request.IngressEnabled is { } enabled) data = data with { IngressEnabled = enabled };
         var sandbox = new SandboxInstance(_transport, data);
-        if (source is not null) await GitSourceInitializer.InitializeAsync(sandbox, source, options, cancellationToken).ConfigureAwait(false);
+        if (source is not null)
+        {
+            await GitSourceInitializer.InitializeAsync(sandbox, source, options, cancellationToken).ConfigureAwait(false);
+            return new SandboxInstance(_transport, data, "/workspace/repo");
+        }
         return sandbox;
     }
 

@@ -17,6 +17,8 @@ public sealed class SandboxInstance
     public ProcessesService Processes { get; }
     public ComputerService Computer { get; }
     public CheckpointsService Checkpoints { get; }
+    /// <summary>SDK handle working directory, null for server defaults.</summary>
+    public string? Workdir { get; }
     public string Id { get { lock (_gate) return _data.Id; } }
     public string? Name { get { lock (_gate) return _data.Name; } }
     public SandboxStatus Status { get { lock (_gate) return _data.Status; } }
@@ -24,8 +26,9 @@ public sealed class SandboxInstance
     public IReadOnlyDictionary<string, string> Labels { get { lock (_gate) return _data.Labels is null ? new Dictionary<string, string>() : new Dictionary<string, string>(_data.Labels); } }
     public SandboxData Data { get { lock (_gate) return _data; } }
 
-    internal SandboxInstance(Transport transport, SandboxData data)
+    internal SandboxInstance(Transport transport, SandboxData data, string? workdir = null)
     {
+        Workdir = workdir;
         _transport = transport; _data = data;
         Files = new FilesService(this, transport); Processes = new ProcessesService(this, transport); Computer = new ComputerService(this, transport); Checkpoints = new CheckpointsService(this, transport);
     }
@@ -35,7 +38,7 @@ public sealed class SandboxInstance
     public SandboxInstance WithAccessToken(string token)
     {
         if (string.IsNullOrWhiteSpace(token)) throw new ArgumentException("Sandbox access token must not be empty.", nameof(token));
-        return new SandboxInstance(_transport.WithApiKey(token.Trim()), Data);
+        return new SandboxInstance(_transport.WithApiKey(token.Trim()), Data, Workdir);
     }
 
     /// <summary>Creates a delegated token and returns its plaintext value once.</summary>
@@ -65,7 +68,7 @@ public sealed class SandboxInstance
     /// <summary>Starts a reusable snapshot capture from this running sandbox.</summary>
     public Task<Snapshot> CreateSnapshotAsync(CreateSnapshotRequest request, CancellationToken cancellationToken = default) =>
         RequiredAsync<Snapshot>(HttpMethod.Post, Path("/snapshots"), request, cancellationToken);
-    public async Task<SandboxInstance> ForkAsync(ForkSandboxRequest? request = null, CancellationToken cancellationToken = default) => new(_transport, await RequiredAsync<SandboxData>(HttpMethod.Post, Path("/fork"), request ?? new ForkSandboxRequest(), cancellationToken).ConfigureAwait(false));
+    public async Task<SandboxInstance> ForkAsync(ForkSandboxRequest? request = null, CancellationToken cancellationToken = default) => new(_transport, await RequiredAsync<SandboxData>(HttpMethod.Post, Path("/fork"), request ?? new ForkSandboxRequest(), cancellationToken).ConfigureAwait(false), Workdir);
     public async Task DestroyAsync(CancellationToken cancellationToken = default)
     {
         var result = await RequiredAsync<DestroyedResponse>(HttpMethod.Delete, Path(), null, cancellationToken).ConfigureAwait(false);
@@ -108,8 +111,18 @@ public sealed class SandboxInstance
         catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new TimeoutException($"Sandbox '{Id}' did not become '{desired}' within {options.Timeout}."); }
     }
 
+    private RunCommandRequest CommandInDirectory(RunCommandRequest request, string? cwd)
+    {
+        cwd ??= Workdir;
+        if (cwd is null) return request;
+        if (!cwd.StartsWith('/') || cwd.Contains('\0')) throw new ArgumentException("cwd must be an absolute path without NUL characters", nameof(cwd));
+        if (string.IsNullOrEmpty(request.Command) || request.Command.StartsWith('-')) throw new ArgumentException("Invalid command executable", nameof(request));
+        return request with { Command = "sh", Arguments = new[] { "-c", "cd -- \"$1\" && shift && exec \"$@\"", "createos-cwd", cwd, request.Command }.Concat(request.Arguments ?? []).ToArray() };
+    }
+
     public async Task<RunCommandResponse> RunCommandAsync(RunCommandRequest request, ExecOptions? options = null, CancellationToken token = default)
     {
+        request = CommandInDirectory(request, options?.Cwd);
         request = request with { Stream = false, StandardInput = options?.StandardInput ?? request.StandardInput, EnvironmentVariables = options?.EnvironmentVariables ?? request.EnvironmentVariables };
         return await RequiredAsync<RunCommandResponse>(HttpMethod.Post, Path("/exec"), request, token, options).ConfigureAwait(false);
     }
@@ -121,6 +134,7 @@ public sealed class SandboxInstance
     }
     public async IAsyncEnumerable<CommandStreamEvent> StreamCommandAsync(RunCommandRequest request, ExecOptions? options = null, [EnumeratorCancellation] CancellationToken token = default)
     {
+        request = CommandInDirectory(request, options?.Cwd);
         request = request with { Stream = true, StandardInput = options?.StandardInput ?? request.StandardInput, EnvironmentVariables = options?.EnvironmentVariables ?? request.EnvironmentVariables };
         var bytes = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(request, Transport.Json));
         await using var body = new MemoryStream(bytes);

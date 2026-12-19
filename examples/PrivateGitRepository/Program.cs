@@ -17,10 +17,12 @@ var sandbox = await client.CreateSandboxAsync(new CreateSandboxRequest
 Console.WriteLine($"created: {sandbox.Id}");
 try
 {
+    var location = await sandbox.RunCommandAsync(new RunCommandRequest { Command = "pwd" }, new ExecOptions { Cwd = "/tmp" });
+    if (location.Result.ExitCode != 0 || !string.IsNullOrEmpty(location.Result.ErrorMessage) || location.Result.StandardOutput.Trim() != "/tmp") throw new InvalidOperationException("Working directory override failed");
     var result = await sandbox.RunCommandAsync(new RunCommandRequest
     {
         Command = "git",
-        Arguments = ["-C", "/workspace/repo", "status", "--short"]
+        Arguments = ["status", "--short"]
     });
     if (result.Result.ExitCode != 0 || !string.IsNullOrEmpty(result.Result.ErrorMessage)) throw new InvalidOperationException("Repository inspection failed");
     Console.WriteLine("Private repository cloned into /workspace/repo");

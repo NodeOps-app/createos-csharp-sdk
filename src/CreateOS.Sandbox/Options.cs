@@ -60,6 +60,8 @@ public sealed class PaginationOptions
 }
 public sealed class ExecOptions : RequestOptions
 {
+    /// <summary>SDK-only absolute working directory overriding the handle default.</summary>
+    public string? Cwd { get; init; }
     public string? StandardInput { get; init; }
     public IReadOnlyDictionary<string, string>? EnvironmentVariables { get; init; }
 }

@@ -13,7 +13,7 @@ public sealed class ProcessesService
     internal ProcessesService(SandboxInstance instance, Transport transport) { _instance = instance; _transport = transport; }
     private string Path(string? processId = null, string suffix = "") => _instance.Path("/processes" + (processId is null ? "" : "/" + SandboxClient.Segment(processId)) + suffix);
 
-    public Task<ManagedProcess> CreateAsync(ManagedProcessCreateRequest request, CancellationToken token = default) => RequiredAsync<ManagedProcess>(HttpMethod.Post, Path(), request, token);
+    public Task<ManagedProcess> CreateAsync(ManagedProcessCreateRequest request, CancellationToken token = default) => RequiredAsync<ManagedProcess>(HttpMethod.Post, Path(), request.WorkingDirectory is null && _instance.Workdir is not null ? request with { WorkingDirectory = _instance.Workdir } : request, token);
     public async Task<IReadOnlyList<ManagedProcess>> ListAsync(CancellationToken token = default) => (await RequiredAsync<ProcessList>(HttpMethod.Get, Path(), null, token).ConfigureAwait(false)).Processes;
     public Task<ManagedProcess> GetAsync(string processId, CancellationToken token = default) => RequiredAsync<ManagedProcess>(HttpMethod.Get, Path(processId), null, token);
     public async IAsyncEnumerable<ManagedProcessEvent> ConnectAsync(string processId, ManagedProcessConnectOptions? options = null, [EnumeratorCancellation] CancellationToken token = default)
