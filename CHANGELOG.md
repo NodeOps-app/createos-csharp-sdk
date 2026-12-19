@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add create-time Git sources with credential-safe cloning and cleanup on initialization
+  failure. Prepare the `0.2.0` minor release.
 - Added optional sandbox expiry through `CreateSandboxRequest.TimeoutMinutes`,
   with `ExpiresAt` response fields and an optional final-minute SIGTERM warning.
 - Added checkpoint create, list, restore, and delete operations scoped
@@ -11,7 +13,7 @@
 - Added sandbox labels to create and response models, AND-matched label
   filtering in `ListSandboxesAsync()`, and label merging through
   `SandboxInstance.SetLabelsAsync()`.
-- Set the next NuGet version and default user agent to `0.1.4`.
+- Set the next NuGet version and default user agent to `0.2.0`.
 
 ## [0.1.3](https://github.com/NodeOps-app/createos-csharp-sdk/releases/tag/v0.1.3) — 2026-09-21
 

@@ -528,6 +528,34 @@ var requestOptions = new RequestOptions
 };
 ```
 
+## Create from a Git repository
+
+Pass a Git source to the create request. The SDK clones into `/workspace/repo`
+before returning the handle, excludes source settings from the create API body,
+and attempts sandbox destruction if cloning fails. Both API and clone URLs must
+use HTTPS. The root filesystem must include Git and CA certificates (`devbox:1`
+does). Credentials are supplied only through clone-command stdin; raw clone
+errors are withheld.
+
+```csharp
+var sandbox = await client.CreateSandboxAsync(new CreateSandboxRequest
+{
+    Shape = "s-1vcpu-1gb", RootFileSystem = "devbox:1",
+    Source = new GitSource
+    {
+        Url = "https://github.com/your-org/private-repo.git",
+        Username = "x-access-token", Password = Environment.GetEnvironmentVariable("GIT_ACCESS_TOKEN"),
+        Depth = 1
+    }
+});
+try { /* The repository is ready at /workspace/repo. */ }
+finally { await sandbox.DestroyAsync(CancellationToken.None); }
+```
+
+Requires the upcoming `0.2.0` SDK release; until it is published, use the source
+checkout. See the [runnable example](examples/PrivateGitRepository/README.md) for setup, credential handling, and
+cleanup. Omit credentials for public HTTPS repositories.
+
 ## Examples
 
 Runnable examples live under [`examples/`](examples/):
