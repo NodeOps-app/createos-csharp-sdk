@@ -27,8 +27,17 @@ unset GIT_TRACE GIT_TRACE_PACKET GIT_TRACE_CURL GIT_CURL_VERBOSE
 export GIT_ASKPASS="$helper_dir/askpass" GIT_TERMINAL_PROMPT=0 LC_ALL=C
 export GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 mkdir -p /workspace
-git -c credential.helper= -c http.followRedirects=false clone --depth="$2" -- "$1" /workspace/repo
+if [ -z "${3-}" ]; then
+  git -c credential.helper= -c http.followRedirects=false clone --depth="$2" -- "$1" /workspace/repo
+else
+  mkdir /workspace/repo
+  git -C /workspace/repo init --quiet
+  git -C /workspace/repo remote add origin "$1"
+  git -C /workspace/repo -c credential.helper= -c http.followRedirects=false fetch --depth="$2" --no-tags origin "$3"
+  git -C /workspace/repo checkout --quiet --detach FETCH_HEAD
+fi
 unset CREATEOS_GIT_USERNAME CREATEOS_GIT_PASSWORD
+
 """;
 
     internal static GitSource Prepare(GitSource source, Uri baseUri)
@@ -49,6 +58,7 @@ unset CREATEOS_GIT_USERNAME CREATEOS_GIT_PASSWORD
         var password = source.Password ?? "";
         if (username.Length == 0 || (username + password).IndexOfAny(['\r', '\n', '\0']) >= 0 || (source.Username is not null && password.Length == 0)) throw new ArgumentException("Git credentials must be single-line strings; username requires a password");
         if (source.Depth < 1) throw new ArgumentException("Git depth must be a positive integer");
+        ValidateRevision(source.Revision);
         return source with { Url = url, Username = username, Password = password };
     }
 
@@ -56,14 +66,20 @@ unset CREATEOS_GIT_USERNAME CREATEOS_GIT_PASSWORD
 
     internal static async Task InitializeAsync(SandboxInstance sandbox, GitSource source, CreateSandboxOptions? options, CancellationToken token)
     {
+        await InitializeCommandAsync(sandbox, new RunCommandRequest { Command = "sh", Arguments = ["-c", CloneScript, "createos-git-source", source.Url, source.Depth.ToString(System.Globalization.CultureInfo.InvariantCulture), source.Revision ?? ""], StandardInput = source.Username + "\n" + source.Password + "\n" }, "Git", options, token).ConfigureAwait(false);
+    }
+
+    internal static void ValidateRevision(string? revision)
+    {
+        if (revision is null) return;
+        if (revision.Length == 0 || revision == "@" || revision.StartsWith('-') || revision.StartsWith('/') || revision.EndsWith('/') || revision.EndsWith('.') || revision.Contains("..", StringComparison.Ordinal) || revision.Contains("@{", StringComparison.Ordinal) || revision.Any(c => c <= 32 || c == 127 || "~^:?*[\\".Contains(c)) || revision.Split('/').Any(part => part.Length == 0 || part.StartsWith('.') || part.EndsWith(".lock", StringComparison.Ordinal))) throw new ArgumentException("Invalid Git revision");
+    }
+
+    internal static async Task InitializeCommandAsync(SandboxInstance sandbox, RunCommandRequest command, string kind, CreateSandboxOptions? options, CancellationToken token)
+    {
         try
         {
-            var result = await sandbox.RunCommandAsync(new RunCommandRequest
-            {
-                Command = "sh",
-                Arguments = ["-c", CloneScript, "createos-git-source", source.Url, source.Depth.ToString(System.Globalization.CultureInfo.InvariantCulture)],
-                StandardInput = source.Username + "\n" + source.Password + "\n"
-            }, new ExecOptions { Headers = options?.Headers, Timeout = options?.Timeout ?? TimeSpan.FromSeconds(180), DisableRetry = true }, token).ConfigureAwait(false);
+            var result = await sandbox.RunCommandAsync(command, new ExecOptions { Headers = options?.Headers, Timeout = options?.Timeout ?? TimeSpan.FromSeconds(180), DisableRetry = true }, token).ConfigureAwait(false);
             if (result.Result.ExitCode == 0 && string.IsNullOrEmpty(result.Result.ErrorMessage)) return;
         }
         catch (Exception) { /* Raw credentialed responses are deliberately withheld. */ }
@@ -71,7 +87,7 @@ unset CREATEOS_GIT_USERNAME CREATEOS_GIT_PASSWORD
         var cleanup = "sandbox destruction requested";
         try { await sandbox.DestroyAsync(cleanupBudget.Token).ConfigureAwait(false); }
         catch (Exception) { cleanup = "cleanup failed, destroy it manually"; }
-        var message = $"Git source initialization failed for sandbox {sandbox.Id}; {cleanup}. Check Git, CA certificates, and repository access.";
+        var message = $"{kind} source initialization failed for sandbox {sandbox.Id}; {cleanup}. Check Git, CA certificates, and repository access.";
         if (token.IsCancellationRequested) throw new OperationCanceledException(message, token);
         throw new InvalidOperationException(message);
     }

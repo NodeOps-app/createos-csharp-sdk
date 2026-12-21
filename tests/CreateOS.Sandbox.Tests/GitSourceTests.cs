@@ -141,6 +141,112 @@ public sealed class GitSourceTests
         finally { Directory.Delete(root, true); }
     }
 
+    [Fact]
+    public async Task ArchiveUrlsAreStdinOnlyAndCapturedScriptExtractsSafeFixtures()
+    {
+        using var handler = new SourceHandler("success");
+        var url = "https://archive.example.test/a.zip?signature=offline-signed-value";
+        var archive = new ArchiveSource { Url = url, StripComponents = 1 };
+        var sandbox = await Client(handler).CreateSandboxAsync(new CreateSandboxRequest { Source = archive });
+        Assert.Equal("/workspace/repo", sandbox.Workdir);
+        Assert.DoesNotContain(url, archive.ToString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("source", handler.Bodies[0], StringComparison.OrdinalIgnoreCase);
+        using var body = JsonDocument.Parse(handler.Bodies[1]);
+        Assert.Equal("python3", body.RootElement.GetProperty("cmd").GetString());
+        Assert.Equal(url + "\n", body.RootElement.GetProperty("stdin").GetString());
+        Assert.DoesNotContain("offline-signed-value", body.RootElement.GetProperty("args").ToString(), StringComparison.Ordinal);
+        var start = new System.Diagnostics.ProcessStartInfo("python3") { RedirectStandardInput = true, RedirectStandardError = true, RedirectStandardOutput = true };
+        start.ArgumentList.Add("-c"); start.ArgumentList.Add(ArchiveFixtures);
+        using var process = System.Diagnostics.Process.Start(start)!;
+        await process.StandardInput.WriteAsync(JsonSerializer.Serialize(body.RootElement.GetProperty("args")[1].GetString()));
+        process.StandardInput.Close();
+        var error = await process.StandardError.ReadToEndAsync(); await process.WaitForExitAsync(); Assert.True(process.ExitCode == 0, error);
+    }
+
+    [Fact]
+    public async Task ArchivePreflightRevisionValidationAndIndependentCleanup()
+    {
+        foreach (var url in new[] { "http://archive.example.test/a.zip", "https://user:pass@archive.example.test/a.zip", "https://archive.example.test/a#", "https://archive.example.test/a b" }) Assert.Throws<ArgumentException>(() => SourceInitializer.Prepare(new ArchiveSource { Url = url }, new Uri("https://api.example.test")));
+        foreach (var strip in new[] { -1, 33 }) Assert.Throws<ArgumentException>(() => SourceInitializer.Prepare(new ArchiveSource { Url = "https://archive.example.test/a.zip", StripComponents = strip }, new Uri("https://api.example.test")));
+        foreach (var revision in new[] { "", "@", "-bad", "a..b", "a//b", ".hidden", "a.lock", "a@{b", "a b", "a\\b" }) Assert.Throws<ArgumentException>(() => GitSourceInitializer.Prepare(Source() with { Revision = revision }, new Uri("https://api.example.test")));
+        foreach (var revision in new[] { "main", "refs/tags/v1", "0123456789012345678901234567890123456789" }) Assert.Equal(revision, GitSourceInitializer.Prepare(Source() with { Revision = revision }, new Uri("https://api.example.test")).Revision);
+        using var handler = new SourceHandler("exit");
+        var error = await Assert.ThrowsAsync<InvalidOperationException>(() => Client(handler).CreateSandboxAsync(new CreateSandboxRequest { Source = new ArchiveSource { Url = "https://archive.example.test/a.zip?secret=hidden" } }));
+        Assert.Equal(FailureMethods, handler.Methods); Assert.DoesNotContain("hidden", error.ToString(), StringComparison.Ordinal);
+    }
+
+    private const string ArchiveFixtures = """
+import sys,json,tempfile,zipfile,tarfile,io,stat
+from pathlib import Path
+code=json.load(sys.stdin)
+ns={};exec(code.rsplit('\ntry:\n    main()',1)[0],ns)
+with tempfile.TemporaryDirectory() as tmp:
+ root=Path(tmp)
+ for kind in ['zip','tar','tgz']:
+  path=root/('good.'+kind); out=root/('out-'+kind);out.mkdir()
+  if kind=='zip':
+   with zipfile.ZipFile(path,'w') as f:f.writestr('wrapper/hello.txt','hello')
+  else:
+   with tarfile.open(path,'w:gz' if kind=='tgz' else 'w') as f:
+    item=tarfile.TarInfo('wrapper/hello.txt');item.size=5;f.addfile(item,io.BytesIO(b'hello'))
+  ns['extract_archive'](path,root,out,1);assert (out/'hello.txt').read_text()=='hello'
+ for name in ['../escape','/absolute','wrapper/../escape']:
+  path=root/'bad.zip'
+  with zipfile.ZipFile(path,'w') as f:f.writestr(name,'bad')
+  out=root/'bad-out';out.mkdir(exist_ok=True)
+  try:ns['extract_archive'](path,root,out,1)
+  except ValueError:pass
+  else:raise AssertionError('unsafe path accepted')
+ path=root/'link.tar'
+ with tarfile.open(path,'w') as f:
+  item=tarfile.TarInfo('link');item.type=tarfile.SYMTYPE;item.linkname='target';f.addfile(item)
+ try:ns['extract_archive'](path,root,root/'bad-out',0)
+ except ValueError:pass
+ else:raise AssertionError('link accepted')
+ ns['MAX_EXPANDED']=4
+ try:ns['extract_archive'](root/'good.zip',root,root/'bad-out',1)
+ except ValueError:pass
+ else:raise AssertionError('size accepted')
+print('archive fixtures passed')
+""";
+
+    [Fact]
+    public async Task CapturedGitScriptSelectsBranchesTagsAndHistoricalCommits()
+    {
+        using var handler = new SourceHandler("success");
+        await Client(handler).CreateSandboxAsync(new CreateSandboxRequest { Source = Source() with { Revision = "v1" } });
+        using var body = JsonDocument.Parse(handler.Bodies[1]);
+        Assert.Equal("v1", body.RootElement.GetProperty("args")[5].GetString());
+        var start = new System.Diagnostics.ProcessStartInfo("python3") { RedirectStandardInput = true, RedirectStandardError = true, RedirectStandardOutput = true };
+        start.ArgumentList.Add("-c"); start.ArgumentList.Add(RevisionFixtures);
+        using var process = System.Diagnostics.Process.Start(start)!;
+        await process.StandardInput.WriteAsync(JsonSerializer.Serialize(body.RootElement.GetProperty("args")[1].GetString())); process.StandardInput.Close();
+        var error = await process.StandardError.ReadToEndAsync(); await process.WaitForExitAsync(); Assert.True(process.ExitCode == 0, error);
+    }
+
+    private const string RevisionFixtures = """
+import json,sys,tempfile,subprocess,os
+from pathlib import Path
+script=json.load(sys.stdin)
+with tempfile.TemporaryDirectory() as temp:
+ root=Path(temp);remote=root/'remote';remote.mkdir()
+ def git(*args):return subprocess.check_output(['git','-C',str(remote),*args],text=True).strip()
+ git('init','--quiet','-b','main')
+ (remote/'hello').write_text('first')
+ git('add','hello');git('-c','commit.gpgsign=false','-c','user.name=Fixture','-c','user.email=fixture@example.test','commit','--quiet','-m','first')
+ first=git('rev-parse','HEAD');git('tag','v1')
+ (remote/'hello').write_text('second');git('add','hello');git('-c','commit.gpgsign=false','-c','user.name=Fixture','-c','user.email=fixture@example.test','commit','--quiet','-m','second')
+ latest=git('rev-parse','HEAD')
+ for index,(revision,expected) in enumerate([('main',latest),('v1',first),(first,first)]):
+  work=root/str(index);work.mkdir()
+  result=subprocess.run(['sh','-c',script.replace('/workspace',str(work)),'test',remote.as_uri(),'1',revision],input='x-access-token\noffline-value\n',text=True,capture_output=True)
+  assert result.returncode==0,result.stderr
+  checkout=work/'repo'
+  assert subprocess.check_output(['git','-C',str(checkout),'rev-parse','HEAD'],text=True).strip()==expected
+  assert subprocess.run(['git','-C',str(checkout),'symbolic-ref','-q','HEAD'],capture_output=True).returncode!=0
+print('revision fixtures passed')
+""";
+
     private static SandboxClient Client(HttpClientHandler handler) => new(new SandboxClientOptions { ApiKey = "offline", BaseUri = new Uri("https://api.example.test"), HttpClientHandler = handler, MaxRetries = 0 });
     private sealed class SourceHandler(string failure, CancellationTokenSource? cancellation = null) : HttpClientHandler
     {

@@ -38,8 +38,12 @@ public enum ManagedProcessSignal
 
 public sealed record NetworkEntry([property: JsonPropertyName("id")] string Id);
 /// <summary>SDK-side HTTPS Git clone settings; checkout directory is /workspace/repo.</summary>
-public sealed record GitSource
+public abstract record SandboxSource;
+
+public sealed record GitSource : SandboxSource
 {
+    /// <summary>Optional branch, tag or full commit; checkout is detached.</summary>
+    public string? Revision { get; init; }
     /// <summary>Gets the source kind, which must be git.</summary>
     public string Type { get; init; } = "git";
     /// <summary>Gets the HTTPS clone URL without embedded credentials.</summary>
@@ -54,10 +58,19 @@ public sealed record GitSource
     public override string ToString() => "GitSource{credentials:[REDACTED]}";
 }
 
+/// <summary>SDK-side HTTPS archive source. URLs may contain signed queries.</summary>
+public sealed record ArchiveSource : SandboxSource
+{
+    public string Type { get; init; } = "archive";
+    public required string Url { get; init; }
+    public int StripComponents { get; init; }
+    public override string ToString() => "ArchiveSource{url:[REDACTED]}";
+}
+
 public sealed record CreateSandboxRequest
 {
-    /// <summary>Gets SDK-side Git initialization, excluded from create API JSON.</summary>
-    [JsonIgnore] public GitSource? Source { get; init; }
+    /// <summary>Gets SDK-side source initialization, excluded from create API JSON.</summary>
+    [JsonIgnore] public SandboxSource? Source { get; init; }
     [JsonPropertyName("snapshot_id")] public string? SnapshotId { get; init; }
     [JsonPropertyName("shape")] public string? Shape { get; init; }
     [JsonPropertyName("rootfs")] public string? RootFileSystem { get; init; }

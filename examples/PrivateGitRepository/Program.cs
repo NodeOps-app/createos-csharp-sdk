@@ -11,6 +11,7 @@ var sandbox = await client.CreateSandboxAsync(new CreateSandboxRequest
         Url = Environment.GetEnvironmentVariable("GIT_REPO_URL") ?? "",
         Username = "x-access-token",
         Password = Environment.GetEnvironmentVariable("GIT_ACCESS_TOKEN"),
+        Revision = Environment.GetEnvironmentVariable("GIT_REVISION"),
         Depth = 1
     }
 });
