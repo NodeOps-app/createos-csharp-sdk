@@ -236,8 +236,8 @@ with tempfile.TemporaryDirectory() as temp:
  git('add','hello');git('-c','commit.gpgsign=false','-c','user.name=Fixture','-c','user.email=fixture@example.test','commit','--quiet','-m','first')
  first=git('rev-parse','HEAD');git('tag','v1')
  (remote/'hello').write_text('second');git('add','hello');git('-c','commit.gpgsign=false','-c','user.name=Fixture','-c','user.email=fixture@example.test','commit','--quiet','-m','second')
- latest=git('rev-parse','HEAD')
- for index,(revision,expected) in enumerate([('main',latest),('v1',first),(first,first)]):
+ latest=git('rev-parse','HEAD');git('branch','tag',first);git('branch','+plus',first)
+ for index,(revision,expected) in enumerate([('main',latest),('v1',first),(first,first),('tag',first),('+plus',first)]):
   work=root/str(index);work.mkdir()
   result=subprocess.run(['sh','-c',script.replace('/workspace',str(work)),'test',remote.as_uri(),'1',revision],input='x-access-token\noffline-value\n',text=True,capture_output=True)
   assert result.returncode==0,result.stderr
