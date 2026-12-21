@@ -552,7 +552,7 @@ try { /* The repository is ready at /workspace/repo. */ }
 finally { await sandbox.DestroyAsync(CancellationToken.None); }
 ```
 
-Requires the upcoming `0.3.0` SDK release; until it is published, use the source
+Requires the upcoming `0.2.0` SDK release; until it is published, use the source
 checkout. See the [runnable example](examples/PrivateGitRepository/README.md) for setup, credential handling, and
 cleanup. Omit credentials for public HTTPS repositories.
 
@@ -637,7 +637,7 @@ overrides this default for that call. The default belongs to the SDK handle,
 is preserved by delegated handles and forks, and is not restored when connecting
 to an existing sandbox by ID. File-transfer paths keep their existing behavior.
 
-## Archive sources and Git revisions (0.3.0)
+## Archive sources and Git revisions (unreleased 0.2.0)
 
 Git sources accept an optional revision selecting a branch, tag, or full commit.
 Explicit revisions check out detached HEAD using the selected shallow depth.

@@ -37,7 +37,7 @@
 - Initial .NET 8 SDK release with asynchronous sandbox lifecycle, command execution and streaming, file transfer, networking, templates, disks, managed processes, and desktop automation.
 - Added runnable examples, automated tests, CI validation, and GitHub Packages publishing on release.
 
-## Archive sources and Git revisions (0.3.0)
+## Archive sources and Git revisions (unreleased 0.2.0)
 
 Git sources accept an optional revision selecting a branch, tag, or full commit.
 Explicit revisions check out detached HEAD using the selected shallow depth.
