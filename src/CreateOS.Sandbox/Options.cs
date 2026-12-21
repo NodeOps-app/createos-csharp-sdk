@@ -16,7 +16,7 @@ public sealed class SandboxClientOptions
     /// <summary>Gets or sets the maximum delay between retry attempts.</summary>
     public TimeSpan RetryMaxDelay { get; set; } = TimeSpan.FromSeconds(30);
     /// <summary>Gets or sets the value sent in the <c>User-Agent</c> header.</summary>
-    public string UserAgent { get; set; } = "createos-csharp-sdk/0.1.4";
+    public string UserAgent { get; set; } = "createos-csharp-sdk/0.2.0";
     /// <summary>Gets or sets a custom handler for proxy, TLS, or connection settings. Redirects are always disabled.</summary>
     public HttpClientHandler? HttpClientHandler { get; set; }
 }
@@ -60,6 +60,8 @@ public sealed class PaginationOptions
 }
 public sealed class ExecOptions : RequestOptions
 {
+    /// <summary>SDK-only absolute working directory overriding the handle default.</summary>
+    public string? Cwd { get; init; }
     public string? StandardInput { get; init; }
     public IReadOnlyDictionary<string, string>? EnvironmentVariables { get; init; }
 }

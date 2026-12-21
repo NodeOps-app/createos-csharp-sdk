@@ -58,10 +58,18 @@ public sealed class SandboxClient : IDisposable
     /// <summary>Creates a sandbox and returns its live resource handle.</summary>
     public async Task<SandboxInstance> CreateSandboxAsync(CreateSandboxRequest request, CreateSandboxOptions? options = null, CancellationToken cancellationToken = default)
     {
+        if (request.Source is not null && request.SnapshotId is not null) throw new ArgumentException("Source cannot be combined with snapshot_id");
+        var source = request.Source is null ? null : SourceInitializer.Prepare(request.Source, BaseUri);
         var data = await _transport.SendAsync<SandboxData>(HttpMethod.Post, "/v1/sandboxes", request, options, cancellationToken: cancellationToken).ConfigureAwait(false)
             ?? throw new JsonException("The create response did not contain sandbox data.");
         if (request.IngressEnabled is { } enabled) data = data with { IngressEnabled = enabled };
-        return new SandboxInstance(_transport, data);
+        var sandbox = new SandboxInstance(_transport, data);
+        if (source is not null)
+        {
+            await SourceInitializer.InitializeAsync(sandbox, source, options, cancellationToken).ConfigureAwait(false);
+            return new SandboxInstance(_transport, data, "/workspace/repo");
+        }
+        return sandbox;
     }
 
     /// <summary>Gets a sandbox by identifier.</summary>

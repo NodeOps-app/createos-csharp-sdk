@@ -30,12 +30,24 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Checkpoints", "examples\Che
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "CreateOS.Sandbox.Tests", "tests\CreateOS.Sandbox.Tests\CreateOS.Sandbox.Tests.csproj", "{B2000001-0000-4000-8000-000000000001}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "PrivateGitRepository", "examples\PrivateGitRepository\PrivateGitRepository.csproj", "{A1000012-0000-4000-8000-000000000012}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "ArchiveRepository", "examples\ArchiveRepository\ArchiveRepository.csproj", "{E939823E-0ECE-4156-B1B8-1DE42286FB54}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
 		Release|Any CPU = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{E939823E-0ECE-4156-B1B8-1DE42286FB54}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E939823E-0ECE-4156-B1B8-1DE42286FB54}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E939823E-0ECE-4156-B1B8-1DE42286FB54}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E939823E-0ECE-4156-B1B8-1DE42286FB54}.Release|Any CPU.Build.0 = Release|Any CPU
+		{A1000012-0000-4000-8000-000000000012}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{A1000012-0000-4000-8000-000000000012}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{A1000012-0000-4000-8000-000000000012}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{A1000012-0000-4000-8000-000000000012}.Release|Any CPU.Build.0 = Release|Any CPU
 		{8F1D53F2-7C9F-4D49-91E2-4204E98D3146}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
 		{8F1D53F2-7C9F-4D49-91E2-4204E98D3146}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{8F1D53F2-7C9F-4D49-91E2-4204E98D3146}.Release|Any CPU.ActiveCfg = Release|Any CPU

@@ -528,10 +528,39 @@ var requestOptions = new RequestOptions
 };
 ```
 
+## Create from a Git repository
+
+Pass a Git source to the create request. The SDK clones into `/workspace/repo`
+before returning the handle, excludes source settings from the create API body,
+and attempts sandbox destruction if cloning fails. Both API and clone URLs must
+use HTTPS. The root filesystem must include Git and CA certificates (`devbox:1`
+does). Credentials are supplied only through clone-command stdin; raw clone
+errors are withheld.
+
+```csharp
+var sandbox = await client.CreateSandboxAsync(new CreateSandboxRequest
+{
+    Shape = "s-1vcpu-1gb", RootFileSystem = "devbox:1",
+    Source = new GitSource
+    {
+        Url = "https://github.com/your-org/private-repo.git",
+        Username = "x-access-token", Password = Environment.GetEnvironmentVariable("GIT_ACCESS_TOKEN"),
+        Depth = 1
+    }
+});
+try { /* The repository is ready at /workspace/repo. */ }
+finally { await sandbox.DestroyAsync(CancellationToken.None); }
+```
+
+Requires the upcoming `0.2.0` SDK release; until it is published, use the source
+checkout. See the [runnable example](examples/PrivateGitRepository/README.md) for setup, credential handling, and
+cleanup. Omit credentials for public HTTPS repositories.
+
 ## Examples
 
 Runnable examples live under [`examples/`](examples/):
 
+- [Clone a private Git repository](examples/PrivateGitRepository/README.md)
 - [Hello world](examples/HelloWorld/README.md)
 - [HTTP execution server](examples/ExecutionServer/README.md)
 - [Command streaming](examples/CommandStreaming/README.md)
@@ -601,3 +630,26 @@ on the [CreateOS Sandbox product page](https://createos.sh/products/sandbox).
 ## License
 
 This SDK is available under the [MIT License](LICENSE).
+
+Sandboxes created from a Git source default commands, streams, and managed
+processes to `/workspace/repo`. A per-command absolute working directory
+overrides this default for that call. The default belongs to the SDK handle,
+is preserved by delegated handles and forks, and is not restored when connecting
+to an existing sandbox by ID. File-transfer paths keep their existing behavior.
+
+## Archive sources and Git revisions (unreleased 0.2.0)
+
+Git sources accept an optional revision selecting a branch, tag, or full commit.
+Explicit revisions check out detached HEAD using the selected shallow depth.
+Archive sources accept HTTPS ZIP, TAR, tar.gz/tgz URLs, including signed queries;
+URLs are sent only through stdin and redacted from diagnostic source output.
+StripComponents defaults to zero and accepts 0–32. Archives are limited to
+100 MiB downloaded, 512 MiB expanded, and 10,000 entries. Traversal paths, links,
+and special entries are rejected. Failed initialization triggers sandbox cleanup.
+Archive images require Python3 and CA certificates; Git sources require Git and
+CA certificates. Both initialize `/workspace/repo` before returning the handle.
+
+```csharp
+new ArchiveSource { Url = Environment.GetEnvironmentVariable("ARCHIVE_URL")!, StripComponents = 1 };
+new GitSource { Url = "https://github.com/your-org/repo.git", Revision = "v1.2.3" };
+```

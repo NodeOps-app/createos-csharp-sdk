@@ -37,8 +37,40 @@ public enum ManagedProcessSignal
 }
 
 public sealed record NetworkEntry([property: JsonPropertyName("id")] string Id);
+/// <summary>SDK-side HTTPS Git clone settings; checkout directory is /workspace/repo.</summary>
+public abstract record SandboxSource;
+
+public sealed record GitSource : SandboxSource
+{
+    /// <summary>Optional branch, tag or full commit; checkout is detached.</summary>
+    public string? Revision { get; init; }
+    /// <summary>Gets the source kind, which must be git.</summary>
+    public string Type { get; init; } = "git";
+    /// <summary>Gets the HTTPS clone URL without embedded credentials.</summary>
+    public required string Url { get; init; }
+    /// <summary>Gets the HTTP username, defaulting to x-access-token.</summary>
+    public string? Username { get; init; }
+    /// <summary>Gets the token or password passed only through command stdin.</summary>
+    [JsonIgnore] public string? Password { get; init; }
+    /// <summary>Gets a positive shallow history depth, defaulting to one.</summary>
+    public int Depth { get; init; } = 1;
+    /// <summary>Omits credentials from diagnostic output.</summary>
+    public override string ToString() => "GitSource{credentials:[REDACTED]}";
+}
+
+/// <summary>SDK-side HTTPS archive source. URLs may contain signed queries.</summary>
+public sealed record ArchiveSource : SandboxSource
+{
+    public string Type { get; init; } = "archive";
+    public required string Url { get; init; }
+    public int StripComponents { get; init; }
+    public override string ToString() => "ArchiveSource{url:[REDACTED]}";
+}
+
 public sealed record CreateSandboxRequest
 {
+    /// <summary>Gets SDK-side source initialization, excluded from create API JSON.</summary>
+    [JsonIgnore] public SandboxSource? Source { get; init; }
     [JsonPropertyName("snapshot_id")] public string? SnapshotId { get; init; }
     [JsonPropertyName("shape")] public string? Shape { get; init; }
     [JsonPropertyName("rootfs")] public string? RootFileSystem { get; init; }
